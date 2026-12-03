@@ -4,7 +4,8 @@ use tracing::{debug, info};
 
 use android_utility_core::{BackgroundExecution, PackageName};
 
-use super::{AndroidUtilityApp, ConfirmKind, OperationKind, PendingConfirmation};
+use super::{AndroidUtilityApp, ConfirmKind, OperationKind, PendingConfirmation, power_label_key};
+use crate::adb::PowerAction;
 use crate::commands::{self, Command, LabelTarget};
 use crate::ui::apps_panel::AppsAction;
 use crate::ui::optimization_panel::OptimizationAction;
@@ -18,6 +19,28 @@ impl AndroidUtilityApp {
         self.loading_devices = true;
         self.receivers
             .push(commands::spawn(self.service.clone(), Command::LoadDevices));
+    }
+
+    pub(super) fn start_power(&mut self, action: PowerAction) {
+        if self.power_pending {
+            return;
+        }
+
+        let Some(serial) = self.selected_serial().map(str::to_owned) else {
+            self.set_error(self.translations.get("error.no_device_selected").to_owned());
+            return;
+        };
+
+        self.power_pending = true;
+        self.set_info(self.translations.format(
+            "status.power_started",
+            &[("action", self.translations.get(power_label_key(action)))],
+        ));
+
+        self.receivers.push(commands::spawn(
+            self.service.clone(),
+            Command::Power { serial, action },
+        ));
     }
 
     pub(super) fn load_apps(&mut self) {

@@ -176,6 +176,8 @@ pub mod size {
     pub const SEARCH_WIDTH: f32 = 280.0;
     /// Width of the device selector.
     pub const DEVICE_SELECTOR_WIDTH: f32 = 260.0;
+    /// Minimum width of a toolbar dropdown menu.
+    pub const MENU_WIDTH: f32 = 70.0;
     /// Height of one application row.
     pub const ROW_HEIGHT_APPS: f32 = 44.0;
     /// Height of one process row.

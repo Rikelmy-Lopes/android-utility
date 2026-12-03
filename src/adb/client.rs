@@ -16,7 +16,7 @@ use super::parse::{
     uninstall_succeeded, unsupported_command,
 };
 use super::process::ProcessOutput;
-use super::{AdbError, Device, DeviceService};
+use super::{AdbError, Device, DeviceService, PowerAction};
 
 /// Default timeout for short ADB commands.
 const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
@@ -119,6 +119,18 @@ impl DeviceService for Adb {
                 model: entry.model,
             })
             .collect())
+    }
+
+    fn power(&self, serial: &str, action: PowerAction) -> Result<(), AdbError> {
+        self.ensure_device_ready(serial)?;
+
+        let output = self.run(&reboot_arguments(serial, action), self.command_timeout)?;
+
+        if output.succeeded() {
+            Ok(())
+        } else {
+            Err(AdbError::command_failed(output.diagnostics()))
+        }
     }
 
     fn list_apps(&self, serial: &str) -> Result<Vec<InstalledApp>, AdbError> {
@@ -333,6 +345,19 @@ impl DeviceService for Adb {
     }
 }
 
+fn reboot_arguments(serial: &str, action: PowerAction) -> Vec<String> {
+    let mut arguments = vec!["-s".to_owned(), serial.to_owned(), "reboot".to_owned()];
+
+    match action {
+        PowerAction::Restart => {}
+        PowerAction::PowerOff => arguments.push("-p".to_owned()),
+        PowerAction::Recovery => arguments.push("recovery".to_owned()),
+        PowerAction::Bootloader => arguments.push("bootloader".to_owned()),
+    }
+
+    arguments
+}
+
 fn doze_whitelist_command_result(output: &ProcessOutput) -> Result<(), AdbError> {
     if let Some(message) = unsupported_command(output) {
         return Err(AdbError::unsupported_command(
@@ -412,6 +437,26 @@ mod tests {
             stderr: String::new(),
             timed_out: false,
         }
+    }
+
+    #[test]
+    fn power_actions_map_to_reboot_arguments() {
+        assert_eq!(
+            reboot_arguments("serial", PowerAction::Restart),
+            ["-s", "serial", "reboot"]
+        );
+        assert_eq!(
+            reboot_arguments("serial", PowerAction::PowerOff),
+            ["-s", "serial", "reboot", "-p"]
+        );
+        assert_eq!(
+            reboot_arguments("serial", PowerAction::Recovery),
+            ["-s", "serial", "reboot", "recovery"]
+        );
+        assert_eq!(
+            reboot_arguments("serial", PowerAction::Bootloader),
+            ["-s", "serial", "reboot", "bootloader"]
+        );
     }
 
     #[test]

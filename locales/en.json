@@ -15,6 +15,12 @@
   "theme.dark_tooltip": "Use the dark theme.",
   "theme.light_tooltip": "Use the light theme.",
 
+  "power.label": "Device power",
+  "power.restart": "Restart",
+  "power.power_off": "Turn off",
+  "power.recovery": "Recovery",
+  "power.flash": "Flash",
+
   "tabs.apps": "Applications",
   "tabs.optimization": "Optimization",
   "tabs.process": "Process",
@@ -105,6 +111,11 @@
   "status.uninstalled_ok": "{name} removed for the current user.",
   "status.recording_started": "Recording resource usage.",
   "status.recording_stopped": "Recording stopped.",
+  "status.power_started": "{action} in progress…",
+  "status.power_restart_sent": "Restart requested.",
+  "status.power_off_sent": "Power off requested.",
+  "status.power_recovery_sent": "Recovery reboot requested.",
+  "status.power_bootloader_sent": "Bootloader reboot requested.",
 
   "session.title": "Resource usage summary",
   "session.elapsed": "Elapsed time",
@@ -130,6 +141,11 @@
   "confirm.cancel": "Cancel",
   "confirm.confirm": "Confirm",
   "confirm.close": "Close",
+  "confirm.power_title": "Device power",
+  "confirm.power_restart_message": "Restart the selected device?",
+  "confirm.power_off_message": "Turn off the selected device? It can only be turned on again with its physical button.",
+  "confirm.power_recovery_message": "Reboot the selected device into recovery mode?",
+  "confirm.power_bootloader_message": "Reboot the selected device into the bootloader for flashing?",
   "confirm.load_names_title": "Load application names",
   "confirm.load_names_message": "Reading every APK from the device can take a long time, especially with many applications installed. Load all application names now?"
 }

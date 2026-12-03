@@ -28,6 +28,10 @@ Source of truth: `src/adb/client.rs`. Parsers and validators live under
 |---|---|---|---|
 | `adb devices -l` | List connected devices and states. | Host command; no device API requirement. | Exit code must be 0. |
 | `adb -s <serial> get-state` | Confirm a device is ready before a state change. | Any ADB-capable device. | Stdout must be `device`. |
+| `adb -s <serial> reboot` | Restart the device. | Any ADB-capable device. | Exit code must be 0. |
+| `adb -s <serial> reboot -p` | Power the device off. | Any ADB-capable device; support varies by vendor and emulator. | Exit code must be 0. |
+| `adb -s <serial> reboot recovery` | Reboot into recovery mode. | Any ADB-capable device with a recovery partition. | Exit code must be 0. |
+| `adb -s <serial> reboot bootloader` | Reboot into the bootloader for flashing. | Any ADB-capable device with an unlocked or accessible bootloader. | Exit code must be 0. |
 | `adb -s <serial> shell pm list packages -f` | List packages with APK paths. | Android 1.0 (API 1). Flag support varies on old vendor builds. | Rejects reported `failure` or `exception`. |
 | `adb -s <serial> shell pm list packages -s` | List system packages. | Android 1.0 (API 1). | Rejects reported `failure` or `exception`. |
 | `adb -s <serial> shell pm list packages -d` | List disabled packages. | Android 1.0 (API 1). | Rejects reported `failure` or `exception`. |
@@ -97,6 +101,62 @@ The command is treated as successful only when it exits with code 0 and stdout
 is exactly `device`.
 
 Minimum Android version: any ADB-capable device.
+
+## Device Power
+
+These commands run only after `get-state` reports `device`. They are host-side
+`adb reboot` invocations; the device may disconnect before the command returns.
+
+### `adb -s <serial> reboot`
+
+Restarts the selected device normally.
+
+Typical output is empty. Possible failure output:
+
+```text
+adb: error: failed to get feature set: device offline
+error: device 'SERIAL' not found
+```
+
+The command is successful only when it exits with code 0.
+
+Minimum Android version: any ADB-capable device.
+
+### `adb -s <serial> reboot -p`
+
+Powers the selected device off through the reboot service.
+
+Typical output is empty. Possible failure output matches `adb reboot`. Some
+vendor builds and emulators ignore the power-off argument or restart instead.
+
+The command is successful only when it exits with code 0. A later physical power
+button press is required to turn the device on again.
+
+Minimum Android version: any ADB-capable device; power-off support varies by
+vendor and emulator.
+
+### `adb -s <serial> reboot recovery`
+
+Reboots the selected device into recovery mode.
+
+Typical output is empty. Possible failure output matches `adb reboot`. Devices
+without a recovery partition may restart normally instead.
+
+The command is successful only when it exits with code 0.
+
+Minimum Android version: any ADB-capable device with a recovery partition.
+
+### `adb -s <serial> reboot bootloader`
+
+Reboots the selected device into the bootloader (fastboot) for flashing.
+
+Typical output is empty. Possible failure output matches `adb reboot`. Devices
+with a locked or restricted bootloader may reject the reboot or restart
+normally.
+
+The command is successful only when it exits with code 0.
+
+Minimum Android version: any ADB-capable device with an accessible bootloader.
 
 ## Package Listing
 

@@ -2,6 +2,7 @@ use eframe::egui;
 
 use android_utility_core::PackageName;
 
+use crate::adb::PowerAction;
 use crate::i18n::Translations;
 
 use super::theme;
@@ -107,6 +108,60 @@ pub fn show(
     response
 }
 
+/// Renders the confirmation for a device power action.
+pub fn show_power(
+    context: &egui::Context,
+    translations: &Translations,
+    action: PowerAction,
+) -> Option<ConfirmResponse> {
+    let mut response = None;
+
+    let modal = egui::Modal::new(egui::Id::unique("power_confirmation")).show(context, |ui| {
+        let palette = theme::palette(ui);
+
+        ui.set_width(420.0);
+        ui.heading(translations.get("confirm.power_title"));
+        ui.add_space(theme::size::SPACING_SM);
+        ui.label(translations.get(power_message_key(action)));
+
+        ui.add_space(theme::size::SPACING_MD);
+        ui.horizontal(|ui| {
+            let button_size = egui::vec2(112.0, theme::size::CONTROL_HEIGHT + 2.0);
+
+            if ui
+                .add(
+                    theme::toned_button(
+                        translations.get("confirm.cancel"),
+                        theme::ButtonTone::Neutral,
+                        palette,
+                    )
+                    .min_size(button_size),
+                )
+                .clicked()
+            {
+                response = Some(ConfirmResponse::Cancelled);
+            }
+
+            let confirm = theme::toned_button(
+                translations.get("confirm.confirm"),
+                power_tone(action),
+                palette,
+            )
+            .min_size(button_size);
+
+            if ui.add(confirm).clicked() {
+                response = Some(ConfirmResponse::Confirmed);
+            }
+        });
+    });
+
+    if response.is_none() && modal.should_close() {
+        response = Some(ConfirmResponse::Cancelled);
+    }
+
+    response
+}
+
 /// Renders the confirmation for the slow application-name load.
 ///
 /// Reading every APK can take a long time, so the user must opt in.
@@ -163,6 +218,24 @@ pub fn show_load_names(
     }
 
     response
+}
+
+fn power_message_key(action: PowerAction) -> &'static str {
+    match action {
+        PowerAction::Restart => "confirm.power_restart_message",
+        PowerAction::PowerOff => "confirm.power_off_message",
+        PowerAction::Recovery => "confirm.power_recovery_message",
+        PowerAction::Bootloader => "confirm.power_bootloader_message",
+    }
+}
+
+fn power_tone(action: PowerAction) -> theme::ButtonTone {
+    match action {
+        PowerAction::PowerOff => theme::ButtonTone::Danger,
+        PowerAction::Restart | PowerAction::Recovery | PowerAction::Bootloader => {
+            theme::ButtonTone::Warning
+        }
+    }
 }
 
 fn title_key(kind: ConfirmKind) -> &'static str {

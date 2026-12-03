@@ -37,7 +37,7 @@ Current implementation status of Android Utility. Read this file before starting
 - [x] Semantic action colors: red for uninstall and errors, amber for warnings, green for enable and success confirmations.
 - [x] Dark theme primary buttons use white text on a darker accent fill with at least 4.5:1 contrast.
 - [x] Dark and light palettes, typography, compact control heights, and corner radii aligned with Android Studio styling.
-- [x] Dark and light themes with a toolbar theme switcher.
+- [x] Dark and light themes selected from a toolbar dropdown menu.
 - [x] Selected theme persisted in `settings.json` below the per-user application data directory.
 - [x] Process tab session recording that tracks per-process CPU and resident memory samples on every process refresh tick.
 - [x] Start and stop recording controls that reset counters, show recorded update count, and stop collection immediately.
@@ -71,6 +71,8 @@ Current implementation status of Android Utility. Read this file before starting
 - [x] Release builds on Windows use the GUI subsystem, so the executable does not open a console window.
 - [x] Application icon embedded in the Windows executable and shown in the window title bar and taskbar.
 - [x] Windows ADB process invocations use `DETACHED_PROCESS`, so no console window opens and process startup keeps its normal speed.
+- [x] Separate toolbar dropdown offers restart, power off, recovery, and bootloader (flash) device actions.
+- [x] Device power actions require confirmation and report the command result in the status bar.
 
 ## In Progress
 

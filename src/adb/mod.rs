@@ -19,6 +19,19 @@ pub use client::Adb;
 pub use device::{Device, DeviceState};
 pub use error::AdbError;
 
+/// Device power action exposed through the ADB client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PowerAction {
+    /// Reboot the device normally.
+    Restart,
+    /// Power the device off.
+    PowerOff,
+    /// Reboot into recovery mode.
+    Recovery,
+    /// Reboot into the bootloader for flashing.
+    Bootloader,
+}
+
 /// ADB operations required by application commands.
 ///
 /// Implementations are substituted in tests so that no device or process is
@@ -26,6 +39,9 @@ pub use error::AdbError;
 pub trait DeviceService: Send + Sync {
     /// Lists devices reported by the ADB server.
     fn devices(&self) -> Result<Vec<Device>, AdbError>;
+
+    /// Applies a restart, power-off, recovery, or bootloader command.
+    fn power(&self, serial: &str, action: PowerAction) -> Result<(), AdbError>;
 
     /// Lists installed packages with system and disabled state.
     fn list_apps(&self, serial: &str) -> Result<Vec<InstalledApp>, AdbError>;

@@ -10,8 +10,8 @@ use android_utility_core::{
     ProcessUsage, sort_apps, sort_processes,
 };
 
-use super::{AndroidUtilityApp, Tab};
-use crate::adb::{AdbError, Device};
+use super::{AndroidUtilityApp, Tab, power_status_key};
+use crate::adb::{AdbError, Device, PowerAction};
 use crate::commands::{CommandEvent, OperationOutcome};
 
 impl AndroidUtilityApp {
@@ -44,6 +44,11 @@ impl AndroidUtilityApp {
     fn handle_event(&mut self, event: CommandEvent) {
         match event {
             CommandEvent::Devices(result) => self.handle_devices(result),
+            CommandEvent::Power {
+                serial,
+                action,
+                result,
+            } => self.handle_power(&serial, action, result),
             CommandEvent::Apps { serial, result } => self.handle_apps(&serial, result),
             CommandEvent::Processes { serial, result } => {
                 self.handle_processes(&serial, result);
@@ -186,6 +191,24 @@ impl AndroidUtilityApp {
                 self.devices.clear();
                 self.selected_device_index = None;
                 self.reset_device_data();
+                self.set_error(self.error_text(&error));
+            }
+        }
+    }
+
+    fn handle_power(&mut self, serial: &str, action: PowerAction, result: Result<(), AdbError>) {
+        if self.selected_serial() != Some(serial) {
+            return;
+        }
+
+        self.power_pending = false;
+
+        match result {
+            Ok(()) => {
+                info!(?action, "device power command requested");
+                self.set_success(self.translations.get(power_status_key(action)).to_owned());
+            }
+            Err(error) => {
                 self.set_error(self.error_text(&error));
             }
         }

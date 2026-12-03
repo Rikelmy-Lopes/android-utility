@@ -17,7 +17,7 @@ use super::optimization_panel::{self, BackgroundFilter, DozeFilter, Optimization
 use super::processes_panel::{self, ProcessLimit, ProcessRefresh, ProcessesAction, ProcessesPanel};
 use super::session_summary;
 use super::theme;
-use crate::adb::{Adb, AdbError, Device, DeviceService, DeviceState};
+use crate::adb::{Adb, AdbError, Device, DeviceService, DeviceState, PowerAction};
 use crate::i18n::Translations;
 use crate::startup::AppPaths;
 use crate::startup::labels::LabelCache;
@@ -55,6 +55,8 @@ pub struct AndroidUtilityApp {
     apps_reload_pending: bool,
     labels_pending: bool,
     confirmation: Option<PendingConfirmation>,
+    power_confirmation: Option<PowerAction>,
+    power_pending: bool,
     load_names_confirmation: bool,
     selected_tab: Tab,
     processes: Vec<ProcessUsage>,
@@ -182,6 +184,8 @@ impl AndroidUtilityApp {
             apps_reload_pending: false,
             labels_pending: false,
             confirmation: None,
+            power_confirmation: None,
+            power_pending: false,
             load_names_confirmation: false,
             selected_tab: Tab::Apps,
             processes: Vec::new(),
@@ -307,10 +311,13 @@ impl AndroidUtilityApp {
         self.clear_doze_whitelist();
         self.clear_background_execution();
         self.cancel_usage_session();
+        self.power_confirmation = None;
+        self.power_pending = false;
     }
 
     fn draw_toolbar(&mut self, ui: &mut egui::Ui) {
         let mut requested_theme = None;
+        let mut requested_power = None;
 
         egui::Panel::top("toolbar")
             .show_separator_line(true)
@@ -377,48 +384,78 @@ impl AndroidUtilityApp {
 
                         ui.separator();
 
+                        let translations = &self.translations;
                         let selected_is_dark = self.theme == ThemeMode::Dark;
-                        let dark_tone = if selected_is_dark {
-                            theme::ButtonTone::Primary
+                        let current_theme = if selected_is_dark {
+                            "theme.dark"
                         } else {
-                            theme::ButtonTone::Neutral
+                            "theme.light"
                         };
-                        let dark = theme::toned_button(
-                            self.translations.get("theme.dark"),
-                            dark_tone,
-                            palette,
-                        )
-                        .min_size(egui::vec2(64.0, theme::size::CONTROL_HEIGHT));
+                        let menu_label = format!(
+                            "{}: {}",
+                            translations.get("theme.label"),
+                            translations.get(current_theme)
+                        );
+                        let has_device = self.selected_serial().is_some();
+                        let power_enabled = has_device && !self.power_pending;
 
-                        if ui
-                            .add(dark)
-                            .on_hover_text(self.translations.get("theme.dark_tooltip"))
-                            .clicked()
-                        {
-                            requested_theme = Some(ThemeMode::Dark);
+                        ui.menu_button(menu_label, |ui| {
+                            ui.set_min_width(theme::size::MENU_WIDTH);
+
+                            if ui
+                                .selectable_label(selected_is_dark, translations.get("theme.dark"))
+                                .clicked()
+                            {
+                                requested_theme = Some(ThemeMode::Dark);
+                                ui.close();
+                            }
+
+                            if ui
+                                .selectable_label(
+                                    !selected_is_dark,
+                                    translations.get("theme.light"),
+                                )
+                                .clicked()
+                            {
+                                requested_theme = Some(ThemeMode::Light);
+                                ui.close();
+                            }
+                        });
+
+                        ui.menu_button(translations.get("power.label"), |ui| {
+                            ui.set_min_width(theme::size::MENU_WIDTH);
+
+                            for (action, key) in [
+                                (PowerAction::Restart, "power.restart"),
+                                (PowerAction::PowerOff, "power.power_off"),
+                                (PowerAction::Recovery, "power.recovery"),
+                                (PowerAction::Bootloader, "power.flash"),
+                            ] {
+                                if ui
+                                    .add_enabled(
+                                        power_enabled,
+                                        egui::Button::new(translations.get(key)),
+                                    )
+                                    .clicked()
+                                {
+                                    requested_power = Some(action);
+                                    ui.close();
+                                }
+                            }
+
+                            if !has_device {
+                                ui.label(
+                                    egui::RichText::new(
+                                        translations.get("error.no_device_selected"),
+                                    )
+                                    .weak(),
+                                );
+                            }
+                        });
+
+                        if self.power_pending {
+                            ui.spinner();
                         }
-
-                        let light_tone = if selected_is_dark {
-                            theme::ButtonTone::Neutral
-                        } else {
-                            theme::ButtonTone::Primary
-                        };
-                        let light = theme::toned_button(
-                            self.translations.get("theme.light"),
-                            light_tone,
-                            palette,
-                        )
-                        .min_size(egui::vec2(64.0, theme::size::CONTROL_HEIGHT));
-
-                        if ui
-                            .add(light)
-                            .on_hover_text(self.translations.get("theme.light_tooltip"))
-                            .clicked()
-                        {
-                            requested_theme = Some(ThemeMode::Light);
-                        }
-
-                        ui.label(egui::RichText::new(self.translations.get("theme.label")));
                     });
                 });
                 ui.add_space(theme::size::SPACING_SM);
@@ -426,6 +463,10 @@ impl AndroidUtilityApp {
 
         if let Some(theme_mode) = requested_theme {
             self.set_theme(ui.ctx(), theme_mode);
+        }
+
+        if let Some(action) = requested_power {
+            self.power_confirmation = Some(action);
         }
     }
 
@@ -488,6 +529,23 @@ impl AndroidUtilityApp {
             }
             Some(ConfirmResponse::Cancelled) => {
                 self.confirmation = None;
+            }
+            None => {}
+        }
+    }
+
+    fn show_power_confirmation(&mut self, context: &egui::Context) {
+        let Some(action) = self.power_confirmation else {
+            return;
+        };
+
+        match confirm::show_power(context, &self.translations, action) {
+            Some(ConfirmResponse::Confirmed) => {
+                self.power_confirmation = None;
+                self.start_power(action);
+            }
+            Some(ConfirmResponse::Cancelled) => {
+                self.power_confirmation = None;
             }
             None => {}
         }
@@ -658,6 +716,7 @@ impl eframe::App for AndroidUtilityApp {
         }
 
         self.show_confirmation(ui.ctx());
+        self.show_power_confirmation(ui.ctx());
         self.show_load_names_confirmation(ui.ctx());
         self.show_usage_summary(ui.ctx());
 
@@ -685,6 +744,24 @@ impl eframe::App for AndroidUtilityApp {
         if let Some(delay) = repaint_delay {
             ui.ctx().request_repaint_after(delay);
         }
+    }
+}
+
+fn power_label_key(action: PowerAction) -> &'static str {
+    match action {
+        PowerAction::Restart => "power.restart",
+        PowerAction::PowerOff => "power.power_off",
+        PowerAction::Recovery => "power.recovery",
+        PowerAction::Bootloader => "power.flash",
+    }
+}
+
+fn power_status_key(action: PowerAction) -> &'static str {
+    match action {
+        PowerAction::Restart => "status.power_restart_sent",
+        PowerAction::PowerOff => "status.power_off_sent",
+        PowerAction::Recovery => "status.power_recovery_sent",
+        PowerAction::Bootloader => "status.power_bootloader_sent",
     }
 }
 

@@ -8,7 +8,7 @@ use android_utility_core::{
     BackgroundExecution, DozeWhitelistEntry, InstalledApp, PackageName, ProcessUsage,
 };
 
-use crate::adb::{AdbError, Device, DeviceService};
+use crate::adb::{AdbError, Device, DeviceService, PowerAction};
 
 /// An application whose label should be read from its APK.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +24,13 @@ pub struct LabelTarget {
 pub enum Command {
     /// Refreshes the list of connected devices.
     LoadDevices,
+    /// Restarts, powers off, or reboots one device into another mode.
+    Power {
+        /// Device serial.
+        serial: String,
+        /// Requested power action.
+        action: PowerAction,
+    },
     /// Loads installed packages from one device.
     LoadApps {
         /// Device serial.
@@ -99,6 +106,7 @@ impl Command {
     pub fn name(&self) -> &'static str {
         match self {
             Self::LoadDevices => "devices.load",
+            Self::Power { .. } => "devices.power",
             Self::LoadApps { .. } => "apps.load",
             Self::LoadProcesses { .. } => "processes.load",
             Self::LoadDozeWhitelist { .. } => "optimization.load_doze_whitelist",
@@ -129,6 +137,15 @@ pub enum OperationOutcome {
 pub enum CommandEvent {
     /// Device discovery result.
     Devices(Result<Vec<Device>, AdbError>),
+    /// Device power command result.
+    Power {
+        /// Device serial the command targeted.
+        serial: String,
+        /// Power action that was requested.
+        action: PowerAction,
+        /// Success or failure.
+        result: Result<(), AdbError>,
+    },
     /// Installed package result.
     Apps {
         /// Device serial the listing belongs to.
@@ -226,6 +243,14 @@ pub fn execute(service: &dyn DeviceService, command: Command, emit: &mut dyn FnM
     match command {
         Command::LoadDevices => {
             emit(CommandEvent::Devices(service.devices()));
+        }
+        Command::Power { serial, action } => {
+            let result = service.power(&serial, action);
+            emit(CommandEvent::Power {
+                serial,
+                action,
+                result,
+            });
         }
         Command::LoadApps { serial } => {
             let result = service.list_apps(&serial);
@@ -328,6 +353,7 @@ mod tests {
 
     struct FakeService {
         devices: Result<Vec<Device>, AdbError>,
+        power: Result<(), AdbError>,
         apps: Result<Vec<InstalledApp>, AdbError>,
         processes: Result<Vec<ProcessUsage>, AdbError>,
         doze_whitelist: Result<Vec<DozeWhitelistEntry>, AdbError>,
@@ -345,6 +371,7 @@ mod tests {
         fn default() -> Self {
             Self {
                 devices: Ok(Vec::new()),
+                power: Ok(()),
                 apps: Ok(Vec::new()),
                 processes: Ok(Vec::new()),
                 doze_whitelist: Ok(Vec::new()),
@@ -373,6 +400,11 @@ mod tests {
                 Ok(devices) => Ok(devices.clone()),
                 Err(error) => Err(error.clone()),
             }
+        }
+
+        fn power(&self, serial: &str, action: PowerAction) -> Result<(), AdbError> {
+            self.record(format!("power({serial},{action:?})"));
+            self.power.clone()
         }
 
         fn list_apps(&self, serial: &str) -> Result<Vec<InstalledApp>, AdbError> {
@@ -555,6 +587,56 @@ mod tests {
         assert!(matches!(
             &events[0],
             CommandEvent::Devices(Ok(devices)) if devices.len() == 1
+        ));
+    }
+
+    #[test]
+    fn forwards_device_power_commands() {
+        let service = FakeService::default();
+
+        let events = collect(
+            &service,
+            Command::Power {
+                serial: "serial".to_owned(),
+                action: PowerAction::Bootloader,
+            },
+        );
+
+        assert!(matches!(
+            &events[0],
+            CommandEvent::Power {
+                action: PowerAction::Bootloader,
+                result: Ok(()),
+                ..
+            }
+        ));
+        assert_eq!(
+            service.calls.lock().unwrap().as_slice(),
+            ["power(serial,Bootloader)"]
+        );
+    }
+
+    #[test]
+    fn forwards_device_power_failures() {
+        let service = FakeService {
+            power: Err(AdbError::command_failed("device offline")),
+            ..Default::default()
+        };
+
+        let events = collect(
+            &service,
+            Command::Power {
+                serial: "serial".to_owned(),
+                action: PowerAction::Restart,
+            },
+        );
+
+        assert!(matches!(
+            &events[0],
+            CommandEvent::Power {
+                result: Err(AdbError::CommandFailed { .. }),
+                ..
+            }
         ));
     }
 
